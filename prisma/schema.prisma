@@ -1,0 +1,109 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum KycStatus {
+  UNVERIFIED
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum OfacStatus {
+  CLEAR
+  REVIEW_REQUIRED
+  BLOCKED
+}
+
+enum UserRole {
+  CLIENT
+  OPS_MAKER
+  RISK_APPROVER
+}
+
+enum EntryType {
+  CREDIT
+  DEBIT
+}
+
+enum PaymentRail {
+  ACH
+  SAME_DAY_ACH
+  FEDWIRE
+  RTP
+}
+
+enum TxStatus {
+  PENDING_APPROVAL
+  APPROVED
+  SETTLED
+  REJECTED
+}
+
+model User {
+  id         String     @id @default(cuid())
+  clerkId    String     @unique
+  email      String     @unique
+  fullName   String
+  role       UserRole   @default(CLIENT)
+  kycStatus  KycStatus  @default(UNVERIFIED)
+  ofacStatus OfacStatus @default(CLEAR)
+  accounts   Account[]
+  createdAt  DateTime   @default(now())
+}
+
+model Account {
+  id               String        @id @default(cuid())
+  userId           String
+  user             User          @relation(fields: [userId], references: [id])
+  currency         String        @default("USD")
+  routingNumber    String?
+  accountNumber    String?
+  availableBalance Decimal       @default(0.00) @db.Decimal(18, 2)
+  lockedBalance    Decimal       @default(0.00) @db.Decimal(18, 2)
+  ledgerEntries    LedgerEntry[]
+  updatedAt        DateTime      @updatedAt
+}
+
+model LedgerEntry {
+  id          String      @id @default(cuid())
+  accountId   String
+  account     Account     @relation(fields: [accountId], references: [id])
+  type        EntryType
+  rail        PaymentRail @default(ACH)
+  amount      Decimal     @db.Decimal(18, 2)
+  reference   String      @unique
+  description String
+  createdAt   DateTime    @default(now())
+}
+
+model WithdrawalRequest {
+  id              String      @id @default(cuid())
+  accountId       String
+  amount          Decimal     @db.Decimal(18, 2)
+  rail            PaymentRail @default(ACH)
+  destinationBank String
+  routingNumber   String
+  accountNumber   String
+  status          TxStatus    @default(PENDING_APPROVAL)
+  initiatedBy     String
+  approvedBy      String?
+  rejectionReason String?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  actorId   String
+  actorRole UserRole
+  action    String
+  targetId  String
+  metadata  Json?
+  createdAt DateTime @default(now())
+}
