@@ -19,7 +19,6 @@ export default function TreasuryVaultDashboard() {
   const [role, setRole] = useState<"OPS_MAKER" | "RISK_APPROVER">("OPS_MAKER");
   const [err, setErr] = useState<string | null>(null);
   const [ok, setOk] = useState<string | null>(null);
-
   const [amt, setAmt] = useState("25000");
   const [rail, setRail] = useState<"ACH" | "SAME_DAY_ACH" | "FEDWIRE">("ACH");
   const [bank, setBank] = useState("JPMorgan Chase");
@@ -28,7 +27,6 @@ export default function TreasuryVaultDashboard() {
   const [fxFrom, setFxFrom] = useState("USD");
   const [fxTo, setFxTo] = useState("EUR");
   const [fxAmt, setFxAmt] = useState("10000");
-
   const [wds, setWds] = useState<WithdrawalItem[]>([]);
   const [logs, setLogs] = useState<AuditItem[]>([]);
   const [entries, setEntries] = useState<LedgerEntryItem[]>([]);
@@ -81,22 +79,18 @@ export default function TreasuryVaultDashboard() {
             <UserButton afterSignOutUrl="/" />
           </div>
         </header>
-
         {err && <div className="flex items-center gap-2 bg-rose-950/60 border border-rose-700 text-rose-200 px-4 py-3 rounded-xl text-sm"><AlertOctagon className="w-5 h-5 text-rose-400" />{err}</div>}
         {ok && <div className="flex items-center gap-2 bg-emerald-950/60 border border-emerald-700 text-emerald-200 px-4 py-3 rounded-xl text-sm"><CheckCircle className="w-5 h-5 text-emerald-400" />{ok}</div>}
-
         <div className="grid md:grid-cols-3 gap-4">
           <div className="bg-slate-900 border border-slate-800 p-5 rounded-xl"><p className="text-xs text-slate-400">TOTAL USD LIQUIDITY</p><p className="text-2xl font-bold font-mono mt-1">${(avail + locked).toLocaleString()}</p></div>
           <div className="bg-slate-900 border border-slate-800 p-5 rounded-xl"><p className="text-xs text-emerald-400">AVAILABLE CASH (USD)</p><p className="text-2xl font-bold font-mono mt-1 text-emerald-400">${avail.toLocaleString()}</p></div>
           <div className="bg-slate-900 border border-slate-800 p-5 rounded-xl"><p className="text-xs text-amber-400 flex items-center gap-1"><Lock className="w-3.5 h-3.5" /> ESCROW LOCKED</p><p className="text-2xl font-bold font-mono mt-1 text-amber-400">${locked.toLocaleString()}</p></div>
         </div>
-
         <div className="flex gap-2 border-b border-slate-800 pb-3 print:hidden">
           <button onClick={() => setTab("OPS")} className={`px-4 py-2 rounded-lg text-sm font-medium ${tab === "OPS" ? "bg-slate-800 text-white" : "text-slate-400"}`}>Cash &amp; Operations</button>
           <button onClick={() => setTab("FX")} className={`px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-1 ${tab === "FX" ? "bg-slate-800 text-white" : "text-slate-400"}`}><Globe className="w-4 h-4 text-sky-400" /> Multi-Currency FX</button>
           <button onClick={() => setTab("GOV")} className={`px-4 py-2 rounded-lg text-sm font-medium ${tab === "GOV" ? "bg-slate-800 text-white" : "text-slate-400"}`}>KYC/OFAC &amp; Alerts</button>
         </div>
-
         {tab === "OPS" && (
           <div className="grid md:grid-cols-2 gap-6">
             <div className="bg-slate-900 border border-slate-800 p-6 rounded-xl space-y-3 print:hidden">
@@ -115,4 +109,53 @@ export default function TreasuryVaultDashboard() {
                 <button onClick={() => /^\d{9}$/.test(aba) ? post({ action: "WITHDRAW", amount: Number(amt), rail, destinationBank: bank, routingNumber: aba, accountNumber: acct }, "Disbursement submitted.") : setErr("ABA Routing must be 9 digits.")} className="flex items-center justify-center gap-1 bg-sky-500 text-slate-950 font-semibold py-2.5 rounded-lg text-sm"><ArrowUpRight className="w-4 h-4" /> Payout</button>
               </div>
             </div>
-
+            <div className="bg-slate-900 border border-slate-800 p-6 rounded-xl space-y-3">
+              <h2 className="font-semibold text-lg">Settlement &amp; Approval Queue</h2>
+              {wds.map((w) => (
+                <div key={w.id} className="flex items-center justify-between bg-slate-950 border border-slate-800 p-3 rounded-lg">
+                  <div><p className="font-mono text-sm font-semibold">${Number(w.amount).toLocaleString()} • {w.rail}</p><p className="text-xs text-slate-400">{w.destinationBank} • ABA {w.routingNumber}</p></div>
+                  {w.status === "PENDING_APPROVAL" ? <button onClick={() => post({ action: "APPROVE_WITHDRAWAL", withdrawalId: w.id }, "Approved & settled payout.")} className="px-3 py-1.5 bg-amber-400 text-slate-950 text-xs font-semibold rounded-lg">Approve</button> : <span className="text-xs text-emerald-400 font-medium">Settled</span>}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+        {tab === "FX" && (
+          <div className="space-y-6">
+            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {subs.map((s) => (
+                <div key={s.id} className="bg-slate-900 border border-slate-800 p-5 rounded-xl">
+                  <span className="text-xs font-semibold text-slate-400">{s.currency} VAULT</span>
+                  <p className="text-2xl font-bold font-mono mt-1">{s.symbol}{Number(s.availableBalance).toLocaleString(undefined, { maximumFractionDigits: 2 })}</p>
+                </div>
+              ))}
+            </div>
+            <div className="bg-slate-900 border border-slate-800 p-6 rounded-xl max-w-xl space-y-3">
+              <h2 className="font-semibold text-lg flex items-center gap-2"><RefreshCw className="w-5 h-5 text-sky-400" /> Instant Treasury FX Desk</h2>
+              <div className="grid grid-cols-3 gap-3">
+                <select value={fxFrom} onChange={(e) => setFxFrom(e.target.value)} className="bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm"><option value="USD">USD</option><option value="EUR">EUR</option><option value="GBP">GBP</option><option value="NGN">NGN</option></select>
+                <select value={fxTo} onChange={(e) => setFxTo(e.target.value)} className="bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm"><option value="EUR">EUR</option><option value="USD">USD</option><option value="GBP">GBP</option><option value="NGN">NGN</option></select>
+                <input type="number" value={fxAmt} onChange={(e) => setFxAmt(e.target.value)} className="bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 font-mono text-sm" />
+              </div>
+              <button onClick={() => post({ action: "FX_CONVERT", fromCurrency: fxFrom, toCurrency: fxTo, amount: Number(fxAmt) }, "FX conversion settled.")} className="w-full bg-sky-500 text-slate-950 font-semibold py-2.5 rounded-lg text-sm">Execute FX Conversion</button>
+            </div>
+          </div>
+        )}
+        {tab === "GOV" && (
+          <div className="grid md:grid-cols-2 gap-6">
+            <div className="bg-slate-900 border border-slate-800 p-6 rounded-xl space-y-3">
+              <h2 className="font-semibold text-lg flex items-center gap-2"><ShieldCheck className="w-5 h-5 text-emerald-400" /> KYC/OFAC &amp; Resend Email Alerts</h2>
+              <div className="flex justify-between items-center bg-slate-950 border border-slate-800 p-4 rounded-lg"><span className="text-sm">US Entity KYC (SSN/EIN)</span><button onClick={() => post({ action: "TOGGLE_COMPLIANCE", kycVerified: !kyc, ofacClear: ofac })} className="px-3 py-1 bg-slate-800 rounded-lg text-xs font-semibold">{kyc ? "VERIFIED" : "UNVERIFIED"}</button></div>
+              <div className="flex justify-between items-center bg-slate-950 border border-slate-800 p-4 rounded-lg"><span className="text-sm">OFAC Sanctions Screening</span><button onClick={() => post({ action: "TOGGLE_COMPLIANCE", kycVerified: kyc, ofacClear: !ofac })} className="px-3 py-1 bg-slate-800 rounded-lg text-xs font-semibold">{ofac ? "CLEAR" : "HOLD"}</button></div>
+              <div className="flex items-center gap-2 bg-slate-950 border border-slate-800 p-4 rounded-lg text-xs text-slate-400"><Mail className="w-4 h-4 text-amber-400 shrink-0" />Automated email alerts notify Risk Approvers whenever ≥ $50,000 USD or Fedwire payouts lock in escrow.</div>
+            </div>
+            <div className="bg-slate-900 border border-slate-800 p-6 rounded-xl space-y-2">
+              <h2 className="font-semibold text-lg">Immutable Audit Trail</h2>
+              {logs.map((l) => (<div key={l.id} className="bg-slate-950 border border-slate-800 p-3 rounded-lg text-xs"><div className="flex justify-between text-slate-400"><span className="font-mono text-sky-400">{l.action}</span><span>{l.actorRole}</span></div><p className="mt-1">{l.metadata?.detail || l.action}</p></div>))}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
