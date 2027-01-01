@@ -14,29 +14,16 @@ async function getOrCreateClient() {
     const email = clerkUser?.emailAddresses?.[0]?.emailAddress || userId + "@https://caseintakehub.com";
     const fullName = [clerkUser?.firstName, clerkUser?.lastName].filter(Boolean).join(" ") || "Vault Client";
     user = await prisma.user.create({
-      data: {
-        clerkId: userId,
-        email,
-        fullName,
-        role: "CLIENT",
-        kycStatus: "VERIFIED",
-        ofacStatus: "CLEAR",
-      },
+      data: { clerkId: userId, email, fullName, role: "CLIENT", kycStatus: "PENDING", ofacStatus: "CLEAR" },
     });
   }
 
   let account = await prisma.account.findFirst({ where: { userId: user.id } });
   if (!account) {
     account = await prisma.account.create({
-      data: {
-        userId: user.id,
-        currency: "USD",
-        availableBalance: 50000,
-        lockedBalance: 0,
-      },
+      data: { userId: user.id, currency: "USD", availableBalance: 0, lockedBalance: 0 },
     });
   }
-
   return { user, account };
 }
 
@@ -45,10 +32,10 @@ export async function GET() {
     const ctx = await getOrCreateClient();
     if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-    const withdrawals = await prisma.withdrawalRequest.findMany({
+    const requests = await prisma.withdrawalRequest.findMany({
       where: { accountId: ctx.account.id },
       orderBy: { createdAt: "desc" },
-      take: 25,
+      take: 30,
     });
     const ledgerEntries = await prisma.ledgerEntry.findMany({
       where: { accountId: ctx.account.id },
@@ -56,14 +43,9 @@ export async function GET() {
       take: 50,
     });
 
-    return NextResponse.json({
-      user: ctx.user,
-      account: ctx.account,
-      withdrawals,
-      ledgerEntries,
-    });
+    return NextResponse.json({ user: ctx.user, account: ctx.account, requests, ledgerEntries });
   } catch (err: unknown) {
-    return NextResponse.json({ error: err instanceof Error ? err.message : "Portal load error" }, { status: 500 });
+    return NextResponse.json({ error: err instanceof Error ? err.message : "Load error" }, { status: 500 });
   }
 }
 
@@ -76,11 +58,45 @@ export async function POST(req: Request) {
     const amt = Number(body.amount);
     const rail = body.rail || "ACH";
 
-    if (body.action === "CLIENT_DEPOSIT") {
+    if (body.action === "SUBMIT_KYC") {
+      await prisma.user.update({
+        where: { id: ctx.user.id },
+        data: { kycStatus: "PENDING", fullName: body.legalName || ctx.user.fullName },
+      });
+      await prisma.auditLog.create({
+        data: {
+          actorId: ctx.user.id,
+          actorRole: "CLIENT",
+          action: "CLIENT_KYC_SUBMITTED",
+          targetId: ctx.user.id,
+          metadata: { detail: "Client submitted EIN/SSN (" + body.taxId + ") & ID doc: " + body.docName },
+        },
+      });
+      return NextResponse.json({ success: true });
+    }
+
+    if (body.action === "REQUEST_DEPOSIT") {
       if (!amt || amt <= 0) return NextResponse.json({ error: "Enter a valid USD amount." }, { status: 400 });
-      await prisma.account.update({ where: { id: ctx.account.id }, data: { availableBalance: { increment: amt } } });
-      await prisma.ledgerEntry.create({
-        data: { accountId: ctx.account.id, type: "CREDIT", rail, amount: amt, reference: "CDEP-" + Date.now(), description: "Client " + rail + " Funding" },
+      const wd = await prisma.withdrawalRequest.create({
+        data: {
+          accountId: ctx.account.id,
+          amount: amt,
+          rail,
+          destinationBank: "FUNDING_REQUEST:" + (body.sourceBank || "Wire/ACH"),
+          routingNumber: "000000000",
+          accountNumber: body.reference || "CLIENT-FUND",
+          status: "PENDING_APPROVAL",
+          initiatedBy: "CLIENT:" + ctx.user.email,
+        },
+      });
+      await prisma.auditLog.create({
+        data: {
+          actorId: ctx.user.id,
+          actorRole: "CLIENT",
+          action: "CLIENT_DEPOSIT_REQUESTED",
+          targetId: wd.id,
+          metadata: { detail: "Client requested $" + amt.toLocaleString() + " USD deposit (Awaiting Admin Approval)" },
+        },
       });
       return NextResponse.json({ success: true });
     }
@@ -91,13 +107,12 @@ export async function POST(req: Request) {
         return NextResponse.json({ error: "US ABA Routing Number must be 9 digits." }, { status: 400 });
       }
       if (ctx.user.kycStatus !== "VERIFIED" || ctx.user.ofacStatus !== "CLEAR") {
-        return NextResponse.json({ error: "Account pending KYC/OFAC clearance." }, { status: 403 });
+        return NextResponse.json({ error: "Blocked: Admin must approve your KYC verification first." }, { status: 403 });
       }
       if (Number(ctx.account.availableBalance) < amt) {
-        return NextResponse.json({ error: "Insufficient available client USD balance." }, { status: 400 });
+        return NextResponse.json({ error: "Insufficient approved balance. Request funds and wait for Admin approval." }, { status: 400 });
       }
 
-      // All external client payouts route to Escrow / Pending Risk Approver review
       await prisma.account.update({
         where: { id: ctx.account.id },
         data: { availableBalance: { decrement: amt }, lockedBalance: { increment: amt } },
@@ -115,17 +130,15 @@ export async function POST(req: Request) {
           initiatedBy: "CLIENT:" + ctx.user.email,
         },
       });
-
       await prisma.auditLog.create({
         data: {
           actorId: ctx.user.id,
           actorRole: "CLIENT",
-          action: "CLIENT_PAYOUT_QUEUED",
+          action: "CLIENT_PAYOUT_REQUESTED",
           targetId: wd.id,
-          metadata: { detail: "Client " + ctx.user.email + " queued $" + amt.toLocaleString() + " (" + rail + ")" },
+          metadata: { detail: "Client payout $" + amt.toLocaleString() + " (" + rail + ") locked for Admin approval" },
         },
       });
-
       return NextResponse.json({ success: true });
     }
 
