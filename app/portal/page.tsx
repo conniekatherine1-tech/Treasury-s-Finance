@@ -2,10 +2,11 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import { UserButton } from "@clerk/nextjs";
-import { Vault, ArrowDownLeft, ArrowUpRight, ShieldCheck, Lock, CheckCircle, AlertOctagon, Download, Clock, FileUp } from "lucide-react";
+import { Vault, ArrowDownLeft, ArrowUpRight, ShieldCheck, Lock, CheckCircle, AlertOctagon, Download, Clock, FileUp, FolderCheck } from "lucide-react";
 
 type RequestItem = { id: string; amount: string; rail: string; destinationBank: string; routingNumber: string; status: "PENDING_APPROVAL" | "SETTLED"; createdAt: string };
 type LedgerItem = { id: string; type: string; rail: string; amount: string; reference: string; description: string; createdAt: string };
+type IntakeData = { fullName?: string; email?: string; requestType?: string; estimatedValue?: string; details?: string };
 
 export default function ClientPortalPage() {
   const [clientName, setClientName] = useState("Client Account");
@@ -14,6 +15,7 @@ export default function ClientPortalPage() {
   const [locked, setLocked] = useState(0);
   const [reqs, setReqs] = useState<RequestItem[]>([]);
   const [entries, setEntries] = useState<LedgerItem[]>([]);
+  const [intake, setIntake] = useState<IntakeData | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [ok, setOk] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -26,6 +28,19 @@ export default function ClientPortalPage() {
   const [legalName, setLegalName] = useState("");
   const [taxId, setTaxId] = useState("");
   const [docName, setDocName] = useState("");
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem("tv_intake_request");
+      if (saved) {
+        try {
+          const parsed = JSON.parse(saved);
+          setIntake(parsed);
+          if (parsed.fullName) setLegalName(parsed.fullName);
+        } catch {}
+      }
+    }
+  }, []);
 
   const sync = useCallback(async () => {
     const res = await fetch("/api/portal");
@@ -78,6 +93,18 @@ export default function ClientPortalPage() {
             <UserButton afterSignOutUrl="/" />
           </div>
         </header>
+        {intake && (
+          <div className="bg-sky-950/50 border border-sky-700/60 p-4 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <FolderCheck className="w-5 h-5 text-sky-400 shrink-0 mt-0.5" />
+              <div className="text-xs space-y-1">
+                <p className="text-sm font-semibold text-sky-200">Active Case Intake: {intake.requestType} ({intake.estimatedValue})</p>
+                {intake.details && <p className="text-slate-300">Summary: {intake.details}</p>}
+              </div>
+            </div>
+            <span className="text-[11px] px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 shrink-0">Logged for Compliance Review</span>
+          </div>
+        )}
         {err && <div className="flex items-center gap-2 bg-rose-950/60 border border-rose-700 text-rose-200 px-4 py-3 rounded-xl text-sm"><AlertOctagon className="w-5 h-5 text-rose-400" />{err}</div>}
         {ok && <div className="flex items-center gap-2 bg-emerald-950/60 border border-emerald-700 text-emerald-200 px-4 py-3 rounded-xl text-sm"><CheckCircle className="w-5 h-5 text-emerald-400" />{ok}</div>}
         <div className="grid md:grid-cols-3 gap-4">
