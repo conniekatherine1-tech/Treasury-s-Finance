@@ -8,16 +8,19 @@ async function notifyApprover(id: string, amount: number, rail: string, bank: st
   const key = process.env.RESEND_API_KEY;
   const to = process.env.RISK_APPROVER_EMAIL;
   if (!key || !to) return;
-  await fetch("https://resend.com", {
+  const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
     body: JSON.stringify({
-      from: "Treasury Vault <onboarding@resend.dev>",
+      from: "Treasury Vault <alerts@caseintakehub.com>",
       to: [to],
       subject: "Dual Approval Needed: $" + amount.toLocaleString() + " " + rail,
       html: "<p>Escrow lock " + id + ": $" + amount.toLocaleString() + " (" + rail + ") to " + bank + " ABA " + routing + ".</p>",
     }),
   });
+  if (!res.ok) {
+    console.error("Resend error:", await res.text());
+  }
 }
 
 export async function GET() {
