@@ -23,7 +23,6 @@ export default function ClientPortalPage() {
   const [bank, setBank] = useState("Citibank NA");
   const [aba, setAba] = useState("021000089");
   const [acct, setAcct] = useState("5501928374");
-
   const [legalName, setLegalName] = useState("");
   const [taxId, setTaxId] = useState("");
   const [docName, setDocName] = useState("");
@@ -79,16 +78,13 @@ export default function ClientPortalPage() {
             <UserButton afterSignOutUrl="/" />
           </div>
         </header>
-
         {err && <div className="flex items-center gap-2 bg-rose-950/60 border border-rose-700 text-rose-200 px-4 py-3 rounded-xl text-sm"><AlertOctagon className="w-5 h-5 text-rose-400" />{err}</div>}
         {ok && <div className="flex items-center gap-2 bg-emerald-950/60 border border-emerald-700 text-emerald-200 px-4 py-3 rounded-xl text-sm"><CheckCircle className="w-5 h-5 text-emerald-400" />{ok}</div>}
-
         <div className="grid md:grid-cols-3 gap-4">
           <div className="bg-slate-900 border border-slate-800 p-5 rounded-xl"><p className="text-xs text-slate-400">MY TOTAL APPROVED BALANCE</p><p className="text-2xl font-bold font-mono mt-1">${(avail + locked).toLocaleString()}</p></div>
           <div className="bg-slate-900 border border-slate-800 p-5 rounded-xl"><p className="text-xs text-emerald-400">AVAILABLE TO SEND</p><p className="text-2xl font-bold font-mono mt-1 text-emerald-400">${avail.toLocaleString()}</p></div>
           <div className="bg-slate-900 border border-slate-800 p-5 rounded-xl"><p className="text-xs text-amber-400 flex items-center gap-1"><Lock className="w-3.5 h-3.5" /> LOCKED IN ADMIN REVIEW</p><p className="text-2xl font-bold font-mono mt-1 text-amber-400">${locked.toLocaleString()}</p></div>
         </div>
-
         <div className="grid md:grid-cols-2 gap-6">
           <div className="space-y-6">
             <div className="bg-slate-900 border border-slate-800 p-6 rounded-xl space-y-3">
@@ -108,7 +104,6 @@ export default function ClientPortalPage() {
                 <button disabled={busy} onClick={() => submit({ action: "CLIENT_PAYOUT", amount: Number(amt), rail, destinationBank: bank, routingNumber: aba, accountNumber: acct }, "Payout request sent to Admin for approval.")} className="flex items-center justify-center gap-1 bg-sky-500 text-slate-950 font-semibold py-2.5 rounded-lg text-sm"><ArrowUpRight className="w-4 h-4" /> Request Payout</button>
               </div>
             </div>
-
             <div className="bg-slate-900 border border-slate-800 p-6 rounded-xl space-y-3">
               <h2 className="font-semibold text-base flex items-center gap-2"><FileUp className="w-4 h-4 text-sky-400" /> KYC / KYB Entity Verification Upload</h2>
               <input placeholder="Legal Entity / Full Name" value={legalName} onChange={(e) => setLegalName(e.target.value)} className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm" />
@@ -119,5 +114,24 @@ export default function ClientPortalPage() {
               <button disabled={busy || !taxId} onClick={() => submit({ action: "SUBMIT_KYC", legalName, taxId, docName: docName || "Formation_Doc.pdf" }, "KYC package submitted for Admin review.")} className="w-full bg-slate-800 hover:bg-slate-700 text-white font-semibold py-2 rounded-lg text-xs">Submit KYC for Admin Approval</button>
             </div>
           </div>
-
           <div className="bg-slate-900 border border-slate-800 p-6 rounded-xl space-y-3">
+            <h2 className="font-semibold text-lg">My Requests &amp; Admin Approval Status</h2>
+            {reqs.length === 0 && <p className="text-xs text-slate-500">No funding or payout requests yet. Balance stays $0 until Admin approves a funding request.</p>}
+            {reqs.map((r) => {
+              const isFunding = r.destinationBank.startsWith("FUNDING_REQUEST:");
+              return (
+                <div key={r.id} className="flex items-center justify-between bg-slate-950 border border-slate-800 p-3.5 rounded-lg">
+                  <div>
+                    <p className="font-mono text-sm font-semibold">{isFunding ? "+ FUND REQUEST" : "- PAYOUT"}: ${Number(r.amount).toLocaleString()} • {r.rail}</p>
+                    <p className="text-xs text-slate-400">{r.destinationBank.replace("FUNDING_REQUEST:", "From ")}</p>
+                  </div>
+                  {r.status === "PENDING_APPROVAL" ? <span className="flex items-center gap-1 text-xs text-amber-400 font-medium"><Clock className="w-3.5 h-3.5" /> Awaiting Admin</span> : <span className="flex items-center gap-1 text-xs text-emerald-400 font-medium"><CheckCircle className="w-3.5 h-3.5" /> Approved</span>}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
