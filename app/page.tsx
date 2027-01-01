@@ -12,6 +12,9 @@ export default function TreasuryVaultLandingPage() {
           <span className="text-xl font-bold tracking-tight">Treasury Vault</span>
         </div>
         <div className="flex items-center gap-3">
+          <Link href="/portal" className="px-4 py-2 text-sm text-emerald-300 hover:text-emerald-200 font-medium">
+            Client Portal
+          </Link>
           <Link href="/sign-in" className="px-4 py-2 text-sm text-slate-300 hover:text-white font-medium">
             Sign In
           </Link>
@@ -33,11 +36,11 @@ export default function TreasuryVaultLandingPage() {
             Manage operational cash across USD, EUR, GBP, and NGN vaults, settle ACH and Fedwire disbursements, export audit-ready ledger statements, and enforce maker-checker approvals.
           </p>
           <div className="flex flex-wrap gap-4 pt-2">
-            <Link href="/sign-up" className="inline-flex items-center gap-2 px-6 py-3.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold rounded-xl text-sm">
-              Start Onboarding <ArrowRight className="w-4 h-4" />
+            <Link href="/portal" className="inline-flex items-center gap-2 px-6 py-3.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold rounded-xl text-sm">
+              Client Portal <ArrowRight className="w-4 h-4" />
             </Link>
             <Link href="/dashboard" className="inline-flex items-center gap-2 px-6 py-3.5 bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-semibold rounded-xl text-sm">
-              Open Treasury Dashboard
+              Operator Dashboard
             </Link>
           </div>
         </section>
