@@ -19,6 +19,8 @@ export default function TreasuryVaultDashboard() {
   const [role, setRole] = useState<"OPS_MAKER" | "RISK_APPROVER">("OPS_MAKER");
   const [err, setErr] = useState<string | null>(null);
   const [ok, setOk] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
   const [amt, setAmt] = useState("25000");
   const [rail, setRail] = useState<"ACH" | "SAME_DAY_ACH" | "FEDWIRE">("ACH");
   const [bank, setBank] = useState("JPMorgan Chase");
@@ -27,12 +29,14 @@ export default function TreasuryVaultDashboard() {
   const [fxFrom, setFxFrom] = useState("USD");
   const [fxTo, setFxTo] = useState("EUR");
   const [fxAmt, setFxAmt] = useState("10000");
+
   const [wds, setWds] = useState<WithdrawalItem[]>([]);
   const [logs, setLogs] = useState<AuditItem[]>([]);
   const [entries, setEntries] = useState<LedgerEntryItem[]>([]);
 
   const sync = useCallback(async () => {
     const res = await fetch("/api/treasury");
+    if (!res.ok) return;
     const d = await res.json();
     if (d.account) { setAvail(Number(d.account.availableBalance)); setLocked(Number(d.account.lockedBalance)); }
     if (d.subAccounts) setSubs(d.subAccounts);
@@ -45,12 +49,20 @@ export default function TreasuryVaultDashboard() {
   useEffect(() => { sync(); }, [sync]);
 
   const post = async (body: Record<string, unknown>, msg?: string) => {
-    setErr(null); setOk(null);
-    const res = await fetch("/api/treasury", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, role }) });
-    const d = await res.json();
-    if (!res.ok) setErr(d.error || "Action blocked.");
-    else if (msg) setOk(msg);
-    await sync();
+    setErr(null); setOk(null); setBusy(true);
+    try {
+      const res = await fetch("/api/treasury", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, role }) });
+      const raw = await res.text();
+      let d: { error?: string } = {};
+      try { d = JSON.parse(raw); } catch { d = { error: "HTTP " + res.status + " from /api/treasury" }; }
+      if (!res.ok) setErr(d.error || "Action blocked (" + res.status + ").");
+      else if (msg) setOk(msg);
+      await sync();
+    } catch (e: unknown) {
+      setErr(e instanceof Error ? e.message : "Network error");
+    } finally {
+      setBusy(false);
+    }
   };
 
   const exportCsv = () => {
@@ -79,8 +91,8 @@ export default function TreasuryVaultDashboard() {
             <UserButton afterSignOutUrl="/" />
           </div>
         </header>
-        {err && <div className="flex items-center gap-2 bg-rose-950/60 border border-rose-700 text-rose-200 px-4 py-3 rounded-xl text-sm"><AlertOctagon className="w-5 h-5 text-rose-400" />{err}</div>}
-        {ok && <div className="flex items-center gap-2 bg-emerald-950/60 border border-emerald-700 text-emerald-200 px-4 py-3 rounded-xl text-sm"><CheckCircle className="w-5 h-5 text-emerald-400" />{ok}</div>}
+        {err && <div className="flex items-center gap-2 bg-rose-950/60 border border-rose-700 text-rose-200 px-4 py-3 rounded-xl text-sm font-semibold"><AlertOctagon className="w-5 h-5 text-rose-400" />{err}</div>}
+        {ok && <div className="flex items-center gap-2 bg-emerald-950/60 border border-emerald-700 text-emerald-200 px-4 py-3 rounded-xl text-sm font-semibold"><CheckCircle className="w-5 h-5 text-emerald-400" />{ok}</div>}
         <div className="grid md:grid-cols-3 gap-4">
           <div className="bg-slate-900 border border-slate-800 p-5 rounded-xl"><p className="text-xs text-slate-400">TOTAL USD LIQUIDITY</p><p className="text-2xl font-bold font-mono mt-1">${(avail + locked).toLocaleString()}</p></div>
           <div className="bg-slate-900 border border-slate-800 p-5 rounded-xl"><p className="text-xs text-emerald-400">AVAILABLE CASH (USD)</p><p className="text-2xl font-bold font-mono mt-1 text-emerald-400">${avail.toLocaleString()}</p></div>
@@ -105,8 +117,8 @@ export default function TreasuryVaultDashboard() {
                 <div><label className="text-xs text-slate-400">Account #</label><input value={acct} onChange={(e) => setAcct(e.target.value)} className="w-full mt-1 bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 font-mono text-sm" /></div>
               </div>
               <div className="grid grid-cols-2 gap-3 pt-2">
-                <button onClick={() => post({ action: "DEPOSIT", amount: Number(amt), rail }, "Credited $" + Number(amt).toLocaleString() + " USD.")} className="flex items-center justify-center gap-1 bg-emerald-500 text-slate-950 font-semibold py-2.5 rounded-lg text-sm"><ArrowDownLeft className="w-4 h-4" /> Deposit</button>
-                <button onClick={() => /^\d{9}$/.test(aba) ? post({ action: "WITHDRAW", amount: Number(amt), rail, destinationBank: bank, routingNumber: aba, accountNumber: acct }, "Disbursement submitted.") : setErr("ABA Routing must be 9 digits.")} className="flex items-center justify-center gap-1 bg-sky-500 text-slate-950 font-semibold py-2.5 rounded-lg text-sm"><ArrowUpRight className="w-4 h-4" /> Payout</button>
+                <button disabled={busy} onClick={() => post({ action: "DEPOSIT", amount: Number(amt), rail }, "Credited $" + Number(amt).toLocaleString() + " USD.")} className="flex items-center justify-center gap-1 bg-emerald-500 text-slate-950 font-semibold py-2.5 rounded-lg text-sm disabled:opacity-50"><ArrowDownLeft className="w-4 h-4" /> Deposit</button>
+                <button disabled={busy} onClick={() => /^\d{9}$/.test(aba) ? post({ action: "WITHDRAW", amount: Number(amt), rail, destinationBank: bank, routingNumber: aba, accountNumber: acct }, "Disbursement submitted.") : setErr("ABA Routing must be 9 digits.")} className="flex items-center justify-center gap-1 bg-sky-500 text-slate-950 font-semibold py-2.5 rounded-lg text-sm disabled:opacity-50"><ArrowUpRight className="w-4 h-4" /> {busy ? "Processing..." : "Payout"}</button>
               </div>
             </div>
             <div className="bg-slate-900 border border-slate-800 p-6 rounded-xl space-y-3">
@@ -114,7 +126,7 @@ export default function TreasuryVaultDashboard() {
               {wds.map((w) => (
                 <div key={w.id} className="flex items-center justify-between bg-slate-950 border border-slate-800 p-3 rounded-lg">
                   <div><p className="font-mono text-sm font-semibold">${Number(w.amount).toLocaleString()} • {w.rail}</p><p className="text-xs text-slate-400">{w.destinationBank} • ABA {w.routingNumber}</p></div>
-                  {w.status === "PENDING_APPROVAL" ? <button onClick={() => post({ action: "APPROVE_WITHDRAWAL", withdrawalId: w.id }, "Approved & settled payout.")} className="px-3 py-1.5 bg-amber-400 text-slate-950 text-xs font-semibold rounded-lg">Approve</button> : <span className="text-xs text-emerald-400 font-medium">Settled</span>}
+                  {w.status === "PENDING_APPROVAL" ? <button disabled={busy} onClick={() => post({ action: "APPROVE_WITHDRAWAL", withdrawalId: w.id }, "Approved & settled payout.")} className="px-3 py-1.5 bg-amber-400 text-slate-950 text-xs font-semibold rounded-lg">Approve</button> : <span className="text-xs text-emerald-400 font-medium">Settled</span>}
                 </div>
               ))}
             </div>
@@ -137,7 +149,7 @@ export default function TreasuryVaultDashboard() {
                 <select value={fxTo} onChange={(e) => setFxTo(e.target.value)} className="bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm"><option value="EUR">EUR</option><option value="USD">USD</option><option value="GBP">GBP</option><option value="NGN">NGN</option></select>
                 <input type="number" value={fxAmt} onChange={(e) => setFxAmt(e.target.value)} className="bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 font-mono text-sm" />
               </div>
-              <button onClick={() => post({ action: "FX_CONVERT", fromCurrency: fxFrom, toCurrency: fxTo, amount: Number(fxAmt) }, "FX conversion settled.")} className="w-full bg-sky-500 text-slate-950 font-semibold py-2.5 rounded-lg text-sm">Execute FX Conversion</button>
+              <button disabled={busy} onClick={() => post({ action: "FX_CONVERT", fromCurrency: fxFrom, toCurrency: fxTo, amount: Number(fxAmt) }, "FX conversion settled.")} className="w-full bg-sky-500 text-slate-950 font-semibold py-2.5 rounded-lg text-sm">Execute FX Conversion</button>
             </div>
           </div>
         )}
