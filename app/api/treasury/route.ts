@@ -5,21 +5,23 @@ const prisma = new PrismaClient();
 const FX_TO_USD: Record<string, number> = { USD: 1, EUR: 1.08, GBP: 1.27, NGN: 0.00065 };
 
 async function notifyApprover(id: string, amount: number, rail: string, bank: string, routing: string) {
-  const key = process.env.RESEND_API_KEY;
-  const to = process.env.RISK_APPROVER_EMAIL;
-  if (!key || !to) return;
-  const res = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      from: "Treasury Vault <alerts@caseintakehub.com>",
-      to: [to],
-      subject: "Dual Approval Needed: $" + amount.toLocaleString() + " " + rail,
-      html: "<p>Escrow lock " + id + ": $" + amount.toLocaleString() + " (" + rail + ") to " + bank + " ABA " + routing + ".</p>",
-    }),
-  });
-  if (!res.ok) {
-    console.error("Resend error:", await res.text());
+  try {
+    const key = process.env.RESEND_API_KEY;
+    const to = process.env.RISK_APPROVER_EMAIL;
+    if (!key || !to) return;
+    const res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        from: "Treasury Vault <alerts@caseintakehub.com>",
+        to: [to],
+        subject: "Dual Approval Needed: $" + amount.toLocaleString() + " " + rail,
+        html: "<p>Escrow lock " + id + ": $" + amount.toLocaleString() + " (" + rail + ") to " + bank + " ABA " + routing + ".</p>",
+      }),
+    });
+    if (!res.ok) console.error("Resend API error:", res.status, await res.text());
+  } catch (e) {
+    console.error("Resend network error:", e);
   }
 }
 
@@ -27,7 +29,7 @@ export async function GET() {
   try {
     const account = await prisma.account.findFirst();
     const subAccounts = await prisma.$queryRawUnsafe<Array<{ id: string; currency: string; symbol: string; availableBalance: string; lockedBalance: string }>>('SELECT * FROM "CurrencySubAccount" ORDER BY "id" ASC');
-    const user = await prisma.user.findFirst();
+    const user = await prisma.user.findFirst({ where: { role: "OPS_MAKER" } }) || (await prisma.user.findFirst());
     const withdrawals = await prisma.withdrawalRequest.findMany({ orderBy: { createdAt: "desc" }, take: 25 });
     const auditLogs = await prisma.auditLog.findMany({ orderBy: { createdAt: "desc" }, take: 30 });
     const ledgerEntries = await prisma.ledgerEntry.findMany({ orderBy: { createdAt: "desc" }, take: 50 });
@@ -41,8 +43,8 @@ export async function POST(req: Request) {
   try {
     const body = await req.json();
     const account = await prisma.account.findFirst();
-    const user = await prisma.user.findFirst();
-    if (!account || !user) return NextResponse.json({ error: "Vault not initialized." }, { status: 404 });
+    const user = await prisma.user.findFirst({ where: { role: "OPS_MAKER" } }) || (await prisma.user.findFirst());
+    if (!account || !user) return NextResponse.json({ error: "Vault account or user row missing in Neon." }, { status: 404 });
 
     if (body.action === "DEPOSIT") {
       const amt = Number(body.amount);
