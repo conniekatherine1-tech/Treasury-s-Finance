@@ -3,8 +3,8 @@ import { ClerkProvider } from "@clerk/nextjs";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Treasury Vault — US Cash Operations & Governance",
-  description: "Programmable USD liquidity, multi-currency FX, and maker-checker governance.",
+  title: "Treasury Vault — Custody, Asset Recovery & Clearing",
+  description: "Programmable USD liquidity, asset recovery, and maker-checker governance.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
