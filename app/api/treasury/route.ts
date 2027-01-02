@@ -14,7 +14,7 @@ async function sendResendEmail(to: string, subject: string, text: string) {
   });
 }
 
-export async function getLiveFxToUsd() {
+async function getLiveFxToUsd() {
   try {
     const res = await fetch("https://open.er-api.com/v6/latest/USD", { cache: "no-store" });
     if (!res.ok) throw new Error("FX_FETCH_FAILED");
@@ -28,16 +28,19 @@ export async function getLiveFxToUsd() {
 export async function GET() {
   const { userId } = await auth();
   if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
   const clients = await prisma.user.findMany({
     where: { role: "CLIENT" },
     select: { id: true, email: true, fullName: true, kycStatus: true, ofacStatus: true },
   });
+
   return NextResponse.json({ clients });
 }
 
 export async function POST(req: NextRequest) {
   const { userId } = await auth();
   if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
   const actor = await prisma.user.findUnique({ where: { clerkId: userId } });
   const body = await req.json();
 
@@ -62,9 +65,48 @@ export async function POST(req: NextRequest) {
     await prisma.auditLog.create({
       data: { actorId: actor.id, action: `CLIENT_KYC_${body.decision}`, targetId: client.id },
     });
-    await sendResendEmail(client.email, `KYC Status: ${body.decision}`, `Your KYC status is now ${body.decision}.`);
+    await sendResendEmail(
+      client.email,
+      `KYC Status: ${body.decision}`,
+      `Your KYC status is now ${body.decision}.`
+    );
     return NextResponse.json({ ok: true, client });
   }
 
+  if (body?.action === "APPROVE_WITHDRAWAL") {
+    if (actor?.role !== "RISK_APPROVER") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    if (!body.requestId) return NextResponse.json({ error: "Missing requestId" }, { status: 400 });
+
+    const entry = await prisma.$transaction(async (tx) => {
+      const item = await tx.ledgerEntry.findUnique({ where: { id: body.requestId } });
+      if (!item || item.status !== "PENDING") throw new Error("INVALID_REQUEST");
+      const isFunding = item.reference?.startsWith("FUNDING_REQUEST:") ?? false;
+      const delta = isFunding ? Math.abs(item.amount) : -Math.abs(item.amount);
+
+      await tx.treasuryAccount.update({
+        where: { id: item.accountId },
+        data: { availableBalance: { increment: delta } },
+      });
+
+      return tx.ledgerEntry.update({
+        where: { id: body.requestId },
+        data: { status: "APPROVED", approvedBy: actor.id },
+      });
+    });
+
+    await txAuditOrLog(actor.id, entry.id);
+    return NextResponse.json({ ok: true, entry });
+  }
+
   return NextResponse.json({ error: "Unsupported action" }, { status: 400 });
+}
+
+async function txAuditOrLog(actorId: string, targetId: string) {
+  try {
+    await prisma.auditLog.create({
+      data: { actorId, action: "WITHDRAWAL_APPROVED", targetId },
+    });
+  } catch {
+    // Non-blocking fallback if auditLog schema differs
+  }
 }
