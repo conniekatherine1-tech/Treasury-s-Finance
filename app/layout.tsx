@@ -1,19 +1,18 @@
-import { ClerkProvider } from "@clerk/nextjs";
 import type { Metadata } from "next";
+import { ClerkProvider } from "@clerk/nextjs";
+import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Treasury Vault — Custody, Asset Recovery & Clearing",
-  description: "Programmable USD liquidity, asset recovery, and maker-checker governance.",
+  title: "Treasury Vault — Case Intake Hub",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <ClerkProvider>
-      <html lang="en">
-        <head>
-          <script src="https://tailwindcss.com"></script>
-        </head>
-        <body className="bg-[#080E1A] text-white antialiased">{children}</body>
+      <html lang="en" className="dark">
+        <body className="min-h-screen bg-[#080E1A] text-slate-100 antialiased selection:bg-[#10D9A0]/20 selection:text-[#10D9A0]">
+          {children}
+        </body>
       </html>
     </ClerkProvider>
   );
