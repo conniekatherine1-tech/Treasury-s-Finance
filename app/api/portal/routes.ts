@@ -11,10 +11,10 @@ async function getOrCreateClient() {
   let user = await prisma.user.findUnique({ where: { clerkId: userId } });
   if (!user) {
     const clerkUser = await currentUser();
-    const email = clerkUser?.emailAddresses?.[0]?.emailAddress || userId + "@https://caseintakehub.com";
+    const email = clerkUser?.emailAddresses?.[0]?.emailAddress || userId + "@caseintakehub.com";
     const fullName = [clerkUser?.firstName, clerkUser?.lastName].filter(Boolean).join(" ") || "Vault Client";
     user = await prisma.user.create({
-      data: { clerkId: userId, email, fullName, role: "CLIENT", kycStatus: "PENDING", ofacStatus: "CLEAR" },
+      data: { clerkId: userId, email, fullName, role: "CLIENT", kycStatus: "UNVERIFIED", ofacStatus: "CLEAR" },
     });
   }
 
@@ -55,25 +55,48 @@ export async function POST(req: Request) {
     if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
     const body = await req.json();
-    const amt = Number(body.amount);
-    const rail = body.rail || "ACH";
 
     if (body.action === "SUBMIT_KYC") {
+      if (!body.legalName || !body.taxId || !body.country) {
+        return NextResponse.json({ error: "Complete Legal Name, Tax ID (SSN/EIN), and Jurisdiction." }, { status: 400 });
+      }
       await prisma.user.update({
         where: { id: ctx.user.id },
-        data: { kycStatus: "PENDING", fullName: body.legalName || ctx.user.fullName },
+        data: { kycStatus: "PENDING_REVIEW", fullName: String(body.legalName) },
       });
       await prisma.auditLog.create({
         data: {
           actorId: ctx.user.id,
           actorRole: "CLIENT",
-          action: "CLIENT_KYC_SUBMITTED",
+          action: "CLIENT_VERIFICATION_SUBMITTED",
           targetId: ctx.user.id,
-          metadata: { detail: "Client submitted EIN/SSN (" + body.taxId + ") & ID doc: " + body.docName },
+          metadata: {
+            detail: "Verification dossier submitted (" + body.country + " • ID: " + body.taxId + " • Doc: " + (body.docName || "ID.pdf") + ")",
+          },
         },
       });
       return NextResponse.json({ success: true });
     }
+
+    // STRICT GATE: Block ALL operational activities unless KYC is VERIFIED and OFAC is CLEAR
+    if (ctx.user.kycStatus !== "VERIFIED" || ctx.user.ofacStatus !== "CLEAR") {
+      await prisma.auditLog.create({
+        data: {
+          actorId: ctx.user.id,
+          actorRole: "CLIENT",
+          action: "UNVERIFIED_ACTION_BLOCKED",
+          targetId: ctx.account.id,
+          metadata: { detail: "Blocked " + String(body.action) + " — KYC status is " + ctx.user.kycStatus },
+        },
+      });
+      return NextResponse.json(
+        { error: "Verification Required: Complete Identity & Entity Verification and await Admin clearance before performing any treasury activity." },
+        { status: 403 }
+      );
+    }
+
+    const amt = Number(body.amount);
+    const rail = body.rail || "ACH";
 
     if (body.action === "REQUEST_DEPOSIT") {
       if (!amt || amt <= 0) return NextResponse.json({ error: "Enter a valid USD amount." }, { status: 400 });
@@ -95,7 +118,7 @@ export async function POST(req: Request) {
           actorRole: "CLIENT",
           action: "CLIENT_DEPOSIT_REQUESTED",
           targetId: wd.id,
-          metadata: { detail: "Client requested $" + amt.toLocaleString() + " USD deposit (Awaiting Admin Approval)" },
+          metadata: { detail: "Verified client requested $" + amt.toLocaleString() + " USD deposit (Awaiting Admin Approval)" },
         },
       });
       return NextResponse.json({ success: true });
@@ -105,9 +128,6 @@ export async function POST(req: Request) {
       if (!amt || amt <= 0) return NextResponse.json({ error: "Enter a valid USD amount." }, { status: 400 });
       if (!/^\d{9}$/.test(String(body.routingNumber || ""))) {
         return NextResponse.json({ error: "US ABA Routing Number must be 9 digits." }, { status: 400 });
-      }
-      if (ctx.user.kycStatus !== "VERIFIED" || ctx.user.ofacStatus !== "CLEAR") {
-        return NextResponse.json({ error: "Blocked: Admin must approve your KYC verification first." }, { status: 403 });
       }
       if (Number(ctx.account.availableBalance) < amt) {
         return NextResponse.json({ error: "Insufficient approved balance. Request funds and wait for Admin approval." }, { status: 400 });
@@ -136,7 +156,7 @@ export async function POST(req: Request) {
           actorRole: "CLIENT",
           action: "CLIENT_PAYOUT_REQUESTED",
           targetId: wd.id,
-          metadata: { detail: "Client payout $" + amt.toLocaleString() + " (" + rail + ") locked for Admin approval" },
+          metadata: { detail: "Verified client payout $" + amt.toLocaleString() + " (" + rail + ") locked for Admin approval" },
         },
       });
       return NextResponse.json({ success: true });
