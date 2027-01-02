@@ -3,9 +3,10 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Vault, ShieldCheck, ArrowRight, Lock, Landmark, FileCheck2, RefreshCcw, CheckCircle2 } from "lucide-react";
+import { useSignIn } from "@clerk/nextjs";
+import { DollarSign, TrendingUp, Lock, ShieldCheck, ArrowRight, Eye, EyeOff } from "lucide-react";
 
-const REQUEST_CATEGORIES = [
+const REQUEST_TYPES = [
   "Asset Recovery & Fund Tracing",
   "Unauthorized Wire / ACH Recall",
   "Escrow Release & Liquidity Custody",
@@ -13,15 +14,44 @@ const REQUEST_CATEGORIES = [
   "Corporate Account Onboarding (KYB)",
 ];
 
-export default function TreasuryAssetRecoveryLandingPage() {
+export default function TreasuryVaultHomeDesign() {
   const router = useRouter();
-  const [fullName, setFullName] = useState("");
+  const { isLoaded, signIn, setActive } = useSignIn();
+  const [mode, setMode] = useState<"SIGN_IN" | "INTAKE">("SIGN_IN");
+  const [showPw, setShowPw] = useState(false);
+
   const [email, setEmail] = useState("");
-  const [requestType, setRequestType] = useState(REQUEST_CATEGORIES[0]);
+  const [password, setPassword] = useState("");
+  const [authErr, setAuthErr] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  const [fullName, setFullName] = useState("");
+  const [requestType, setRequestType] = useState(REQUEST_TYPES[0]);
   const [estimatedValue, setEstimatedValue] = useState("$25,000 – $100,000");
   const [details, setDetails] = useState("");
 
-  const handleStartCase = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isLoaded) return;
+    setAuthErr(null);
+    setLoading(true);
+    try {
+      const res = await signIn.create({ identifier: email, password });
+      if (res.status === "complete") {
+        await setActive({ session: res.createdSessionId });
+        router.push("/dashboard");
+      } else {
+        router.push("/sign-in");
+      }
+    } catch (err: unknown) {
+      const msg = (err as { errors?: Array<{ message?: string }> })?.errors?.[0]?.message;
+      setAuthErr(msg || "Invalid email or password.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleIntake = (e: React.FormEvent) => {
     e.preventDefault();
     if (typeof window !== "undefined") {
       localStorage.setItem("tv_intake_request", JSON.stringify({ fullName, email, requestType, estimatedValue, details }));
@@ -30,76 +60,103 @@ export default function TreasuryAssetRecoveryLandingPage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
-      <nav className="max-w-6xl mx-auto px-6 py-5 flex flex-wrap items-center justify-between gap-4 border-b border-slate-800/80">
-        <div className="flex items-center gap-2.5">
-          <div className="p-2 bg-emerald-500/10 border border-emerald-500/30 rounded-xl">
-            <Vault className="w-6 h-6 text-emerald-400" />
+    <div className="min-h-screen bg-[#080E1A] text-white flex flex-col items-center px-5 py-10">
+      <div className="w-full max-w-md space-y-6">
+        <div className="flex items-center justify-between">
+          <div className="w-16 h-16 rounded-2xl bg-white p-1.5 shadow-lg flex flex-col items-center justify-center">
+            <div className="w-9 h-9 rounded-full bg-[#0F172A] border-2 border-amber-400 flex items-center justify-center">
+              <Lock className="w-4 h-4 text-[#10D9A0]" />
+            </div>
+            <span className="text-[9px] font-extrabold tracking-tight text-slate-900 mt-0.5">Treasury Vault</span>
           </div>
-          <div>
-            <span className="text-xl font-bold tracking-tight block leading-none">Treasury Vault</span>
-            <span className="text-[11px] text-emerald-400 font-medium">Custody, Asset Recovery &amp; Clearing</span>
+          <div className="flex gap-2 text-xs">
+            <Link href="/portal" className="px-3 py-1.5 rounded-lg bg-[#0E1626] border border-slate-800 text-slate-300 hover:text-white">Client Portal</Link>
+            <Link href="/dashboard" className="px-3 py-1.5 rounded-lg bg-[#0E1626] border border-slate-800 text-slate-300 hover:text-white">Staff</Link>
           </div>
         </div>
-        <div className="flex items-center gap-3">
-          <Link href="/sign-in" className="px-4 py-2 text-sm text-slate-300 hover:text-white font-medium">
-            Client Sign In
-          </Link>
-          <Link href="/portal" className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-sm font-semibold rounded-lg">
-            Access Portal
-          </Link>
+
+        <div className="bg-[#0E1626] border border-slate-800/90 rounded-2xl p-5 flex items-center justify-between shadow-xl">
+          <div className="flex items-center gap-3.5">
+            <div className="w-12 h-12 rounded-full bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center">
+              <div className="w-7 h-7 rounded-full border-2 border-[#10D9A0] flex items-center justify-center">
+                <DollarSign className="w-4 h-4 text-[#10D9A0]" />
+              </div>
+            </div>
+            <div>
+              <p className="text-[11px] font-semibold tracking-widest text-slate-400 uppercase">TOTAL ASSETS SECURED</p>
+              <p className="text-3xl font-extrabold tracking-tight text-white mt-0.5">$2.47B</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-1 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-[#10D9A0] text-xs font-bold">
+            <TrendingUp className="w-3.5 h-3.5" /> +12.4%
+          </div>
         </div>
-      </nav>
-      <main className="max-w-6xl mx-auto px-6 py-12 md:py-20 space-y-20">
-        <section className="grid lg:grid-cols-12 gap-10 items-start">
-          <div className="lg:col-span-7 space-y-6">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-medium">
-              Institutional Asset Recovery • Escrow Custody • US Settlement
-            </div>
-            <h1 className="text-4xl md:text-5xl font-bold tracking-tight leading-tight">
-              Secure Asset Recovery &amp; Controlled Treasury Settlement.
-            </h1>
-            <p className="text-base md:text-lg text-slate-400 leading-relaxed">
-              Submit a verified case intake for institutional asset recovery, wire recall tracing, or custodial liquidity management. Every account operates under dual-approval risk governance and strict KYC/OFAC compliance.
-            </p>
-            <div className="grid sm:grid-cols-2 gap-3 pt-2 text-sm text-slate-300">
-              <div className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" /> Dedicated Client Case &amp; Escrow Vault</div>
-              <div className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" /> ACH, Same-Day ACH &amp; Fedwire Clearing</div>
-              <div className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" /> Maker-Checker Risk Approver Sign-Off</div>
-              <div className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" /> Multi-Currency USD, EUR, GBP &amp; NGN</div>
-            </div>
-            <div className="flex flex-wrap gap-3 pt-2">
-              <Link href="/sign-in" className="inline-flex items-center gap-2 px-5 py-3 bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-semibold rounded-xl text-sm">
-                Existing Client Sign In <ArrowRight className="w-4 h-4" />
-              </Link>
-              <Link href="/dashboard" className="inline-flex items-center gap-2 px-5 py-3 bg-slate-950 hover:bg-slate-900 border border-slate-800 text-slate-400 font-medium rounded-xl text-sm">
-                Staff / Risk Approver Login
-              </Link>
-            </div>
+        <div className="bg-[#0E1626] border border-slate-800/90 rounded-3xl p-7 shadow-2xl space-y-6">
+          <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-[#080E1A] border border-slate-800 text-xs font-semibold">
+            <button type="button" onClick={() => setMode("SIGN_IN")} className={`py-2 rounded-lg transition ${mode === "SIGN_IN" ? "bg-[#10D9A0] text-[#051B14]" : "text-slate-400 hover:text-white"}`}>
+              Sign In
+            </button>
+            <button type="button" onClick={() => setMode("INTAKE")} className={`py-2 rounded-lg transition ${mode === "INTAKE" ? "bg-[#10D9A0] text-[#051B14]" : "text-slate-400 hover:text-white"}`}>
+              New Case / Sign Up
+            </button>
           </div>
 
-          <div className="lg:col-span-5 bg-slate-900 border border-slate-800 p-6 md:p-7 rounded-2xl shadow-2xl">
-            <h2 className="text-xl font-bold">Client Access &amp; Case Intake</h2>
-            <p className="text-xs text-slate-400 mt-1 mb-5">
-              Select your request type below to open your client portal and submit documentation for review.
-            </p>
-            <form onSubmit={handleStartCase} className="space-y-3.5">
+          {mode === "SIGN_IN" ? (
+            <form onSubmit={handleLogin} className="space-y-5">
               <div>
-                <label className="text-xs text-slate-400">Primary Request Category</label>
-                <select value={requestType} onChange={(e) => setRequestType(e.target.value)} className="w-full mt-1 bg-slate-950 border border-slate-800 rounded-lg px-3 py-2.5 text-sm text-slate-100">
-                  {REQUEST_CATEGORIES.map((cat) => (
-                    <option key={cat} value={cat}>{cat}</option>
-                  ))}
+                <h1 className="text-3xl font-bold tracking-tight">Welcome back</h1>
+                <p className="text-sm text-slate-400 mt-1">Sign in to your account to continue</p>
+              </div>
+
+              {authErr && <div className="p-3 rounded-xl bg-rose-950/70 border border-rose-700 text-rose-200 text-xs">{authErr}</div>}
+
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium text-slate-200">Email address</label>
+                <input type="email" required placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} className="w-full bg-[#1C2536] border border-slate-700/70 rounded-xl px-4 py-3.5 text-sm text-white placeholder-slate-400 focus:outline-none focus:border-[#10D9A0]" />
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <label className="text-sm font-medium text-slate-200">Password</label>
+                  <Link href="/sign-in" className="text-xs font-semibold text-[#10D9A0] hover:underline">Forgot password?</Link>
+                </div>
+                <div className="relative">
+                  <input type={showPw ? "text" : "password"} required placeholder="••••••••" value={password} onChange={(e) => setPassword(e.target.value)} className="w-full bg-[#1C2536] border border-slate-700/70 rounded-xl px-4 py-3.5 pr-11 text-sm text-white placeholder-slate-400 focus:outline-none focus:border-[#10D9A0]" />
+                  <button type="button" onClick={() => setShowPw(!showPw)} className="absolute right-3.5 top-3.5 text-slate-400 hover:text-white">
+                    {showPw ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                  </button>
+                </div>
+              </div>
+
+              <button type="submit" disabled={loading} className="w-full bg-[#10D9A0] hover:bg-[#0ec490] text-[#051B14] font-bold py-3.5 rounded-xl text-base shadow-lg transition disabled:opacity-60">
+                {loading ? "Signing In..." : "Sign In"}
+              </button>
+
+              <p className="text-center text-sm text-slate-400 pt-1">
+                Don&apos;t have an account?{" "}
+                <button type="button" onClick={() => setMode("INTAKE")} className="font-semibold text-[#10D9A0] hover:underline">Sign up</button>
+              </p>
+            </form>
+          ) : (
+            <form onSubmit={handleIntake} className="space-y-4">
+              <div>
+                <h1 className="text-2xl font-bold tracking-tight">Open Client Account</h1>
+                <p className="text-xs text-slate-400 mt-1">Select your asset recovery or treasury request before creating your account</p>
+              </div>
+              <div>
+                <label className="text-xs font-medium text-slate-300">Request Category</label>
+                <select value={requestType} onChange={(e) => setRequestType(e.target.value)} className="w-full mt-1 bg-[#1C2536] border border-slate-700/70 rounded-xl px-3.5 py-3 text-sm text-white">
+                  {REQUEST_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
                 </select>
               </div>
-              <div className="grid sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-xs text-slate-400">Full Name / Entity</label>
-                  <input required placeholder="Jane Doe / Acme LLC" value={fullName} onChange={(e) => setFullName(e.target.value)} className="w-full mt-1 bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm" />
+                  <label className="text-xs font-medium text-slate-300">Full Name / Entity</label>
+                  <input required placeholder="Jane Doe" value={fullName} onChange={(e) => setFullName(e.target.value)} className="w-full mt-1 bg-[#1C2536] border border-slate-700/70 rounded-xl px-3.5 py-2.5 text-sm text-white" />
                 </div>
                 <div>
-                  <label className="text-xs text-slate-400">Estimated Value (USD)</label>
-                  <select value={estimatedValue} onChange={(e) => setEstimatedValue(e.target.value)} className="w-full mt-1 bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm">
+                  <label className="text-xs font-medium text-slate-300">Est. Value (USD)</label>
+                  <select value={estimatedValue} onChange={(e) => setEstimatedValue(e.target.value)} className="w-full mt-1 bg-[#1C2536] border border-slate-700/70 rounded-xl px-3.5 py-2.5 text-sm text-white">
                     <option>Under $25,000</option>
                     <option>$25,000 – $100,000</option>
                     <option>$100,000 – $500,000</option>
@@ -108,52 +165,25 @@ export default function TreasuryAssetRecoveryLandingPage() {
                 </div>
               </div>
               <div>
-                <label className="text-xs text-slate-400">Work or Personal Email</label>
-                <input required type="email" placeholder="client@domain.com" value={email} onChange={(e) => setEmail(e.target.value)} className="w-full mt-1 bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm" />
+                <label className="text-xs font-medium text-slate-300">Email address</label>
+                <input required type="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} className="w-full mt-1 bg-[#1C2536] border border-slate-700/70 rounded-xl px-3.5 py-2.5 text-sm text-white" />
               </div>
               <div>
-                <label className="text-xs text-slate-400">Brief Summary of Asset Recovery or Treasury Need</label>
-                <textarea rows={3} placeholder="Include bank/institution name, transaction reference, or recovery details..." value={details} onChange={(e) => setDetails(e.target.value)} className="w-full mt-1 bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm" />
+                <label className="text-xs font-medium text-slate-300">Case / Recovery Details</label>
+                <textarea rows={2} placeholder="Brief summary of asset recovery or wire request..." value={details} onChange={(e) => setDetails(e.target.value)} className="w-full mt-1 bg-[#1C2536] border border-slate-700/70 rounded-xl px-3.5 py-2.5 text-sm text-white" />
               </div>
-              <button type="submit" className="w-full flex items-center justify-center gap-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold py-3 rounded-xl text-sm">
-                Continue to Client Account &amp; Sign Up <ArrowRight className="w-4 h-4" />
+              <button type="submit" className="w-full flex items-center justify-center gap-2 bg-[#10D9A0] hover:bg-[#0ec490] text-[#051B14] font-bold py-3.5 rounded-xl text-sm">
+                Continue to Sign Up <ArrowRight className="w-4 h-4" />
               </button>
             </form>
-          </div>
-        </section>
+          )}
+        </div>
 
-        <section className="grid md:grid-cols-3 gap-6">
-          <div className="bg-slate-900 border border-slate-800 p-6 rounded-2xl space-y-3">
-            <RefreshCcw className="w-7 h-7 text-emerald-400" />
-            <h3 className="text-lg font-semibold">Asset Recovery &amp; Tracing</h3>
-            <p className="text-sm text-slate-400 leading-relaxed">
-              Structured intake, ledger verification, and compliance documentation for disputed transfers, frozen accounts, and asset recovery claims.
-            </p>
-          </div>
-          <div className="bg-slate-900 border border-slate-800 p-6 rounded-2xl space-y-3">
-            <Lock className="w-7 h-7 text-amber-400" />
-            <h3 className="text-lg font-semibold">Admin-Controlled Escrow</h3>
-            <p className="text-sm text-slate-400 leading-relaxed">
-              Every client credit, recovery disbursement, and Fedwire transfer remains locked until verified and approved by an authorized Risk Approver.
-            </p>
-          </div>
-          <div className="bg-slate-900 border border-slate-800 p-6 rounded-2xl space-y-3">
-            <FileCheck2 className="w-7 h-7 text-sky-400" />
-            <h3 className="text-lg font-semibold">KYC/KYB &amp; Audit Statements</h3>
-            <p className="text-sm text-slate-400 leading-relaxed">
-              Upload SSN/EIN verification inside your client portal, monitor approval status in real time, and export CSV/PDF audit trails.
-            </p>
-          </div>
-        </section>
-
-        <footer className="border-t border-slate-800 pt-8 flex flex-col md:flex-row items-center justify-between gap-4 text-xs text-slate-500">
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-emerald-400" />
-            <span>Dual-Approval Custody • BSA/AML &amp; OFAC Screened • Double-Entry Ledger</span>
-          </div>
-          <span>© {new Date().getFullYear()} Treasury Vault. All rights reserved.</span>
-        </footer>
-      </main>
+        <div className="flex items-center justify-center gap-2 text-xs text-slate-500">
+          <ShieldCheck className="w-4 h-4 text-[#10D9A0]" />
+          <span>256-Bit Custodial Vault • Dual-Approval Governance</span>
+        </div>
+      </div>
     </div>
   );
 }
